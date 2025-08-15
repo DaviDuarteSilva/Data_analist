@@ -1,0 +1,13 @@
+{
+  "name": "excel-data-analyzer",
+  "version": "1.0.0",
+  "description": "Analisador profissional de dados Excel para controle de entregas e devoluções",
+  "main": "index.html",
+  "scripts": {
+    "start": "python -m http.server 8000",
+    "deploy": "vercel --prod"
+  },
+  "keywords": ["excel", "data-analysis", "corporate", "analytics"],
+  "author": "Excel Data Analyzer",
+  "license": "MIT"
+}

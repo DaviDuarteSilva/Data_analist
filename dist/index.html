@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Excel Data Analyzer - Análise Profissional de Dados</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Sans:wght@300;400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <h1 class="title">Excel Data Analyzer</h1>
+                <p class="subtitle">Análise Profissional de Dados Corporativos</p>
+            </div>
+        </header>
+
+        <main class="main">
+            <div class="upload-section">
+                <div class="upload-card" id="uploadArea">
+                    <div class="upload-icon">📊</div>
+                    <h2>Carregar Arquivo Excel</h2>
+                    <p>Arraste seu arquivo .xlsx ou .xls aqui ou clique para selecionar</p>
+                    <input type="file" id="fileInput" accept=".xlsx,.xls" hidden>
+                    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+                        Selecionar Arquivo
+                    </button>
+                </div>
+            </div>
+
+            <div class="results-section" id="resultsSection" style="display: none;">
+                <div class="results-header">
+                    <h2>Resultados da Análise</h2>
+                    <div class="file-info" id="fileInfo"></div>
+                </div>
+                
+                <div class="stats-grid" id="statsGrid"></div>
+                
+                <div class="charts-section" id="chartsSection"></div>
+                
+                <div class="details-section" id="detailsSection"></div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const resultsSection = document.getElementById('resultsSection');
+
+        // Drag and drop functionality
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('drag-over');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('drag-over');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('drag-over');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.name.match(/\.(xlsx|xls)$/)) {
+                alert('Por favor, selecione um arquivo Excel (.xlsx ou .xls)');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    analyzeExcel(e.target.result, file.name);
+                } catch (error) {
+                    alert('Erro ao processar arquivo: ' + error.message);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function analyzeExcel(data, fileName) {
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+
+            // Find target columns
+            const targetColumns = ['FISICO - TERMO DE ENTREGA', 'FISICO - TERMO DE DEVOLUÇÃO'];
+            const columnIndices = {};
+            const headers = jsonData[0] || [];
+
+            targetColumns.forEach(target => {
+                const index = headers.findIndex(header => 
+                    header && header.toString().toUpperCase().includes(target.toUpperCase())
+                );
+                if (index !== -1) {
+                    columnIndices[target] = index;
+                }
+            });
+
+            if (Object.keys(columnIndices).length === 0) {
+                alert('Colunas não encontradas. Verifique se o arquivo contém as colunas: ' + targetColumns.join(', '));
+                return;
+            }
+
+            // Analyze data
+            const results = {};
+            Object.entries(columnIndices).forEach(([columnName, index]) => {
+                const columnData = jsonData.slice(1).map(row => row[index]).filter(cell => cell);
+                const counts = { 'TEM': 0, 'NÃO TEM': 0, 'OUTROS': 0 };
+                const uniqueValues = new Set();
+
+                columnData.forEach(cell => {
+                    const cellStr = cell.toString().toUpperCase().trim();
+                    uniqueValues.add(cell.toString());
+                    
+                    if (cellStr === 'TEM') {
+                        counts['TEM']++;
+                    } else if (cellStr === 'NÃO TEM' || cellStr === 'NAO TEM') {
+                        counts['NÃO TEM']++;
+                    } else {
+                        counts['OUTROS']++;
+                    }
+                });
+
+                results[columnName] = {
+                    counts,
+                    total: columnData.length,
+                    uniqueValues: Array.from(uniqueValues)
+                };
+            });
+
+            displayResults(results, fileName);
+        }
+
+        function displayResults(results, fileName) {
+            // Show file info
+            document.getElementById('fileInfo').innerHTML = `
+                <span class="file-name">📄 ${fileName}</span>
+                <span class="analysis-time">⏰ ${new Date().toLocaleString('pt-BR')}</span>
+            `;
+
+            // Create stats grid
+            const statsGrid = document.getElementById('statsGrid');
+            statsGrid.innerHTML = '';
+
+            Object.entries(results).forEach(([columnName, data]) => {
+                const total = data.total;
+                const temPercent = ((data.counts['TEM'] / total) * 100).toFixed(1);
+                const naoTemPercent = ((data.counts['NÃO TEM'] / total) * 100).toFixed(1);
+
+                statsGrid.innerHTML += `
+                    <div class="stat-card">
+                        <h3>${columnName}</h3>
+                        <div class="stat-row">
+                            <span class="stat-label">TEM:</span>
+                            <span class="stat-value tem">${data.counts['TEM']} (${temPercent}%)</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">NÃO TEM:</span>
+                            <span class="stat-value nao-tem">${data.counts['NÃO TEM']} (${naoTemPercent}%)</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">OUTROS:</span>
+                            <span class="stat-value outros">${data.counts['OUTROS']}</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill tem" style="width: ${temPercent}%"></div>
+                            <div class="progress-fill nao-tem" style="width: ${naoTemPercent}%"></div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // Create details section
+            const detailsSection = document.getElementById('detailsSection');
+            detailsSection.innerHTML = '<h3>Valores Únicos Encontrados</h3>';
+
+            Object.entries(results).forEach(([columnName, data]) => {
+                detailsSection.innerHTML += `
+                    <div class="details-card">
+                        <h4>${columnName}</h4>
+                        <div class="unique-values">
+                            ${data.uniqueValues.map(value => `<span class="value-tag">${value}</span>`).join('')}
+                        </div>
+                    </div>
+                `;
+            });
+
+            resultsSection.style.display = 'block';
+            resultsSection.scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
